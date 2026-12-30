@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Owner {
+  id         String     @id @default(cuid())
+  name       String
+  email      String     @unique
+  createdAt  DateTime   @default(now())
+  properties Property[]
+}
+
+model Property {
+  id                String        @id @default(cuid())
+  code              String        @unique // lo que escribe el candidato, p. ej. "MADRIDCHAMBERI01"
+  ownerId           String
+  owner             Owner         @relation(fields: [ownerId], references: [id])
+  title             String
+  address           String
+  neighborhood      String
+  rentPrice         Int
+  bedrooms          Int
+  sqm               Int
+  description       String
+  ownerRequirements String // texto que se muestra al candidato si no encaja
+  questionsJson     String // array JSON con claves de lib/conversation/questions.ts
+  lat               Float
+  lng               Float
+  createdAt         DateTime      @default(now())
+  applications      Application[]
+}
+
+model Candidate {
+  id           String        @id @default(cuid())
+  phone        String        @unique
+  name         String?
+  dni          String?
+  createdAt    DateTime      @default(now())
+  applications Application[]
+}
+
+enum ApplicationState {
+  IDENTITY
+  QUESTIONS
+  DOCUMENTS
+  DONE
+  REJECTED
+}
+
+model Application {
+  id                   String           @id @default(cuid())
+  propertyId           String
+  property             Property         @relation(fields: [propertyId], references: [id])
+  candidateId          String
+  candidate            Candidate        @relation(fields: [candidateId], references: [id])
+  state                ApplicationState @default(IDENTITY)
+  // paso dentro del estado actual (nombre/DNI en IDENTITY, pregunta en QUESTIONS)
+  currentQuestionIndex Int              @default(0)
+  // clave de la pregunta que espera una respuesta de seguimiento
+  pendingFollowUpFor   String?
+  score                Float?
+  bookingUrl           String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  answers              Answer[]
+  documents            Document[]
+  booking              Booking?
+
+  @@unique([propertyId, candidateId])
+}
+
+model Answer {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id])
+  questionKey   String
+  questionLabel String
+  value         String
+  createdAt     DateTime    @default(now())
+
+  @@unique([applicationId, questionKey])
+}
+
+model Document {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id])
+  type          String
+  reference     String // id del archivo en WhatsApp o texto recibido
+  status        String // "approved" | "rejected"
+  createdAt     DateTime    @default(now())
+}
+
+model Booking {
+  id            String      @id @default(cuid())
+  applicationId String      @unique
+  application   Application @relation(fields: [applicationId], references: [id])
+  propertyId    String
+  slot          String // p. ej. "Lunes 3/8 · 17:30"
+  createdAt     DateTime    @default(now())
+
+  // dos candidatos no pueden reservar la misma visita
+  @@unique([propertyId, slot])
+}
+
+/// Búsqueda de vivienda en curso, antes de que exista una Application.
+model PropertySearchSession {
+  id             String   @id @default(cuid())
+  candidatePhone String   @unique
+  awaiting       String // "consent" | "query"
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// Mensajes ya recibidos: WhatsApp reenvía los webhooks.
+model ProcessedMessage {
+  id        String   @id // id del mensaje en WhatsApp ("wamid.…")
+  createdAt DateTime @default(now())
+}
